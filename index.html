@@ -1,0 +1,1694 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GPS推定馬力計測メーター | Virtual Dyno</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #090d16;
+            color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .font-mono-num {
+            font-family: 'JetBrains Mono', monospace;
+            font-variant-numeric: tabular-nums;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 3px;
+        }
+        .gauge-glow {
+            box-shadow: 0 0 30px -5px rgba(59, 130, 246, 0.25);
+        }
+        .peak-glow {
+            text-shadow: 0 0 20px rgba(245, 158, 11, 0.5);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between selection:bg-blue-500 selection:text-white">
+
+    <!-- ヘッダー -->
+    <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-30">
+        <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/30 shrink-0">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base font-bold tracking-tight text-white leading-none">VIRTUAL DYNO</h1>
+                    <p class="text-[11px] text-slate-400 font-medium mt-0.5">GPS &amp; 物理演算 推定馬力計</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <!-- HTML保存ボタン -->
+                <button type="button" onclick="downloadStandaloneHtml()" class="hidden sm:flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-blue-300 transition">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    <span>HTML保存</span>
+                </button>
+                <!-- GPSステータスバッジ -->
+                <div id="gpsStatusBadge" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-medium text-slate-300">
+                    <span id="gpsStatusDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+                    <span id="gpsStatusText">待機中</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-grow max-w-3xl w-full mx-auto px-4 py-5 space-y-5">
+
+        <!-- プレビュー環境（iframe / 非HTTPS）自動検知バナー -->
+        <section id="envWarningBanner" class="hidden bg-amber-950/50 border border-amber-500/40 rounded-2xl p-4 space-y-3">
+            <div class="flex items-start gap-2.5">
+                <svg class="w-5 h-5 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                <div class="text-xs text-amber-100/90 leading-relaxed space-y-1">
+                    <div class="font-bold text-amber-300 text-sm" id="envWarningTitle">位置情報がブロックされる環境で起動しています</div>
+                    <p id="envWarningDesc">
+                        Geminiのプレビュー画面（iframe）やスマホのローカルファイル直接開きでは、ブラウザのセキュリティ仕様によりGPS位置情報が必ず失敗します。実車でGPSを使うには、HTMLファイルを保存してHTTPS環境で開いてください。
+                    </p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+                <button type="button" onclick="downloadStandaloneHtml()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    <span>HTMLファイルを保存</span>
+                </button>
+                <button type="button" onclick="copyStandaloneHtml()" class="px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-blue-300 border border-blue-500/40 font-semibold text-xs transition">
+                    コードをコピー
+                </button>
+                <button type="button" onclick="toggleDeployGuide()" class="px-3 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-amber-200 border border-amber-500/30 font-semibold text-xs transition">
+                    スマホでGPSを動かす手順 ▾
+                </button>
+            </div>
+            <!-- 折りたたみガイド -->
+            <div id="deployGuideBox" class="hidden bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 text-xs text-slate-300 space-y-2 leading-relaxed">
+                <div class="font-bold text-white">📱 実車のスマホでGPSを確実に動かす最短手順</div>
+                <ol class="list-decimal list-inside space-y-1.5 text-slate-300">
+                    <li>上の<strong>「HTMLファイルを保存」</strong>を押して <code class="text-blue-300 bg-slate-900 px-1 py-0.5 rounded">gps_dyno_meter.html</code> を保存します（ファイル名を <code class="text-blue-300 bg-slate-900 px-1 py-0.5 rounded">index.html</code> にしておくと便利です）。</li>
+                    <li>iPhone(Safari)やAndroid(Chrome)では、セキュリティ制限のため <strong>HTTPSのURL</strong> で開く必要があります（スマホ本体に保存したHTMLを直接開く <code class="text-amber-300">file://</code> や <code class="text-amber-300">content://</code> ではGPSが拒否されます）。</li>
+                    <li><strong>無料のHTTPS化（約10秒）</strong>: <strong class="text-emerald-300">Netlify Drop (app.netlify.com/drop)</strong> に <code class="text-blue-300">index.html</code> を入れたフォルダをドラッグ＆ドロップするか、<strong class="text-emerald-300">GitHub Pages</strong> に置くと自分専用の <code class="text-emerald-300">https://...</code> URLが発行されます。</li>
+                    <li>発行されたURLをスマホの Safari / Chrome で開き、位置情報ダイアログで<strong>「許可」</strong>を選択してください。</li>
+                </ol>
+            </div>
+        </section>
+
+        <!-- メッセージ通知バー（alertの代替） -->
+        <div id="toastMessage" class="hidden rounded-xl p-3.5 text-sm font-medium border transition-all duration-300 flex items-center justify-between">
+            <span id="toastText"></span>
+            <button type="button" onclick="hideToast()" class="ml-3 text-current opacity-70 hover:opacity-100 p-1">✕</button>
+        </div>
+
+        <!-- メインメーターパネル -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 gauge-glow relative overflow-hidden">
+            <!-- 背景装飾グリッド -->
+            <div class="absolute inset-0 opacity-5 pointer-events-none" style="background-image: radial-gradient(#60a5fa 1px, transparent 1px); background-size: 16px 16px;"></div>
+
+            <div class="relative z-10">
+                <!-- 現在の推定馬力 & 最大馬力 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+                    <!-- リアルタイム馬力 -->
+                    <div class="bg-slate-950/80 border border-slate-800/80 rounded-xl p-4 flex flex-col justify-between">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-blue-400">リアルタイム出力 (推定)</span>
+                            <span id="unitLabel" class="text-xs font-bold text-slate-400 bg-slate-800 px-2 py-0.5 rounded">PS (馬力)</span>
+                        </div>
+                        <div class="my-2 flex items-baseline gap-2">
+                            <span id="currentHpDisplay" class="font-mono-num text-5xl sm:text-6xl font-extrabold text-white tracking-tight">0.0</span>
+                            <span id="currentKwDisplay" class="font-mono-num text-sm font-semibold text-slate-400">(0.0 kW)</span>
+                        </div>
+                        <!-- パワーバー -->
+                        <div class="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden mt-1">
+                            <div id="powerBar" class="h-full bg-gradient-to-r from-blue-500 via-cyan-400 to-amber-400 transition-all duration-150 rounded-full" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- 最大記録 (PEAK) -->
+                    <div class="bg-slate-950/80 border border-amber-500/30 rounded-xl p-4 flex flex-col justify-between">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-amber-400 flex items-center gap-1">
+                                <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>
+                                20-70km/h 計測結果
+                            </span>
+                            <button type="button" onclick="resetPeak()" class="text-[11px] text-slate-400 hover:text-white underline">リセット</button>
+                        </div>
+                        <div class="my-2 flex items-baseline gap-2 flex-wrap">
+                            <span id="peakHpDisplay" class="font-mono-num text-5xl sm:text-6xl font-extrabold text-amber-400 peak-glow tracking-tight">0.0</span>
+                            <span class="text-sm font-bold text-amber-500/80">PS (最大)</span>
+                            <span id="catalogCompareBadge" class="hidden text-xs font-mono-num px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">達成率 --%</span>
+                        </div>
+                        <div class="text-xs text-slate-400 flex justify-between">
+                            <span>20→70タイム: <strong id="sprintTimeDisplay" class="text-slate-200 font-mono-num">--.-</strong> 秒</span>
+                            <span>区間平均: <strong id="avgSprintHpDisplay" class="text-slate-200 font-mono-num">0.0</strong> PS</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 20-70km/h 自動計測ステータスバー -->
+                <div id="sprintBanner" class="mt-3 bg-slate-950/90 border border-slate-800 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs gap-2">
+                    <div class="flex items-center gap-2">
+                        <span id="sprintDot" class="w-2.5 h-2.5 rounded-full bg-slate-600 shrink-0"></span>
+                        <span id="sprintStatusText" class="font-semibold text-slate-300">20km/hを通過すると自動で計測スタートし、70km/hで確定します</span>
+                    </div>
+                    <span id="sprintProgressBadge" class="font-mono-num font-bold text-blue-400 bg-blue-950/60 px-2 py-0.5 rounded border border-blue-800/50 shrink-0">待機中</span>
+                </div>
+
+                <!-- サブテレメトリ（車速・加速度・勾配・精度） -->
+                <div class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3">
+                        <div class="text-[11px] text-slate-400 font-medium">融合車速 (GPS+G)</div>
+                        <div class="font-mono-num text-xl font-bold text-white mt-0.5"><span id="speedDisplay">0.0</span> <span class="text-xs font-normal text-slate-400">km/h</span></div>
+                    </div>
+                    <div class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3">
+                        <div class="text-[11px] text-slate-400 font-medium flex items-center justify-between">
+                            <span>前後加速度</span>
+                            <span id="imuStatusTag" class="text-[10px] text-slate-500">GPSのみ</span>
+                        </div>
+                        <div class="font-mono-num text-xl font-bold text-cyan-400 mt-0.5"><span id="accelGDisplay">+0.00</span> <span class="text-xs font-normal text-slate-400">G</span></div>
+                    </div>
+                    <div class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3">
+                        <div class="text-[11px] text-slate-400 font-medium">路面勾配 (高度差)</div>
+                        <div class="font-mono-num text-xl font-bold text-emerald-400 mt-0.5"><span id="slopeDisplay">0.0</span> <span class="text-xs font-normal text-slate-400">%</span></div>
+                    </div>
+                    <div class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3">
+                        <div class="text-[11px] text-slate-400 font-medium">GPS誤差 / 自動補正</div>
+                        <div class="font-mono-num text-base font-bold text-slate-200 mt-1"><span id="accuracyDisplay">--</span><span class="text-xs font-normal text-slate-400">m</span> <span class="text-xs text-blue-400" id="autoSmoothLevelDisplay">(自動: 標準)</span></div>
+                    </div>
+                </div>
+
+                <!-- リアルGPS受信モニター & 原因診断パネル -->
+                <div class="mt-3 bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                            <span id="gpsLiveDot" class="w-2 h-2 rounded-full bg-slate-600"></span>
+                            <span>GPS生データ受信 &amp; 接続診断</span>
+                            <span id="wakeLockBadge" class="hidden text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">画面常時点灯ON</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="runGpsDiagnostics()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-blue-300 border border-slate-700 text-[11px] font-semibold transition">
+                                環境診断
+                            </button>
+                            <button type="button" onclick="testSingleGpsFix()" class="px-2.5 py-1 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-700/60 text-[11px] font-semibold transition">
+                                現在地GPSをテスト取得
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono-num">
+                        <div class="bg-slate-900/90 rounded-lg px-2.5 py-1.5 border border-slate-800/80">
+                            <span class="text-slate-500 block text-[10px]">緯度 (LAT)</span>
+                            <span id="gpsLatDisplay" class="text-slate-200 font-semibold">---.------</span>
+                        </div>
+                        <div class="bg-slate-900/90 rounded-lg px-2.5 py-1.5 border border-slate-800/80">
+                            <span class="text-slate-500 block text-[10px]">経度 (LON)</span>
+                            <span id="gpsLonDisplay" class="text-slate-200 font-semibold">---.------</span>
+                        </div>
+                        <div class="bg-slate-900/90 rounded-lg px-2.5 py-1.5 border border-slate-800/80">
+                            <span class="text-slate-500 block text-[10px]">高度 / 速度ソース</span>
+                            <span id="gpsAltSourceDisplay" class="text-slate-200 font-semibold">--m / --</span>
+                        </div>
+                        <div class="bg-slate-900/90 rounded-lg px-2.5 py-1.5 border border-slate-800/80">
+                            <span class="text-slate-500 block text-[10px]">受信回数 / 最終更新</span>
+                            <span id="gpsFixCountDisplay" class="text-slate-200 font-semibold">0回 (--:--:--)</span>
+                        </div>
+                    </div>
+
+                    <!-- GPS診断ログボックス -->
+                    <div id="gpsDiagBox" class="bg-slate-900/80 border border-slate-800 rounded-lg p-2.5 text-[11px] space-y-1">
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-400">
+                            <span>HTTPS保護: <strong id="diagSecure" class="text-slate-200">確認中</strong></span>
+                            <span>フレーム: <strong id="diagIframe" class="text-slate-200">確認中</strong></span>
+                            <span>ブラウザ権限: <strong id="diagPerm" class="text-slate-200">確認中</strong></span>
+                        </div>
+                        <div id="diagLastError" class="text-slate-400 leading-relaxed">
+                            診断ステータス: 「現在地GPSをテスト取得」を押すと詳細結果を表示します。
+                        </div>
+                    </div>
+                </div>
+
+                <!-- センサーフュージョン(Gセンサー) & 往復平均計測パネル -->
+                <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- スマホGセンサー (DeviceMotion) 連携 -->
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
+                        <div>
+                            <div class="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
+                                <span id="imuDot" class="w-2 h-2 rounded-full bg-slate-600"></span>
+                                スマホGセンサー融合 (60Hz)
+                            </div>
+                            <p class="text-[11px] text-slate-400 mt-0.5">GPSの1秒遅れを補完。スマホ固定後に水平校正してください。</p>
+                        </div>
+                        <div class="flex flex-col gap-1.5 shrink-0">
+                            <button type="button" id="enableImuBtn" onclick="enableImuSensor()" class="px-2.5 py-1.5 rounded-lg bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-700/60 text-xs font-bold transition">
+                                Gセンサー有効化
+                            </button>
+                            <button type="button" id="calibrateImuBtn" onclick="calibrateImuZero()" class="hidden px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-[11px] font-semibold transition">
+                                停車0G校正 (リセット)
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 往復計測 (往路 + 復路の平均) モード -->
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
+                        <div>
+                            <div class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                                <span>⇄ 往復平均モード (勾配・風速相殺)</span>
+                            </div>
+                            <p id="roundTripStatusText" class="text-[11px] text-slate-400 mt-0.5">同じ道の行き・帰りを計測し勾配誤差を相殺します。</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" id="roundTripBtn" onclick="toggleRoundTripMode()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition">
+                                往復モード: OFF
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 往復計測結果バナー (有効時のみ表示) -->
+                <div id="roundTripResultBox" class="hidden mt-3 bg-gradient-to-r from-amber-950/60 via-slate-900 to-amber-950/60 border border-amber-500/40 rounded-xl p-3.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div class="flex items-center gap-3 flex-wrap">
+                            <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40">往復補正</span>
+                            <span>往路: <strong id="outboundHpText" class="font-mono-num text-white">--.-</strong> PS (<span id="outboundTimeText">--.-</span>s)</span>
+                            <span>復路: <strong id="inboundHpText" class="font-mono-num text-white">--.-</strong> PS (<span id="inboundTimeText">--.-</span>s)</span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="text-amber-300 font-bold">真の推定馬力(往復平均): <strong id="roundTripAvgHpText" class="font-mono-num text-lg text-amber-400">--.-</strong> PS</span>
+                            <button type="button" onclick="resetRoundTripData()" class="text-[11px] text-slate-400 hover:text-white underline">クリア</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- リアルタイムグラフ (Canvas) -->
+                <div class="mt-4 bg-slate-950 border border-slate-800 rounded-xl p-3">
+                    <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+                        <span>出力・車速リアルタイム推移 (直近30秒)</span>
+                        <div class="flex items-center gap-3">
+                            <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-blue-400 inline-block"></span>馬力(PS)</span>
+                            <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-emerald-400 inline-block"></span>車速(km/h)</span>
+                        </div>
+                    </div>
+                    <div class="w-full h-36 relative">
+                        <canvas id="dynoChart" class="w-full h-full block"></canvas>
+                    </div>
+                </div>
+
+                <!-- コントロールボタン -->
+                <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button type="button" id="toggleGpsBtn" onclick="toggleGpsTracking()" class="w-full py-3.5 px-4 rounded-xl font-bold text-sm bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white shadow-lg shadow-blue-600/25 transition flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        <span id="toggleGpsBtnText">GPS実車計測を開始する</span>
+                    </button>
+
+                    <button type="button" id="toggleSimBtn" onclick="toggleSimulation()" class="w-full py-3.5 px-4 rounded-xl font-bold text-sm bg-slate-800 hover:bg-slate-700 active:scale-[0.99] text-slate-200 border border-slate-700 transition flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span id="toggleSimBtnText">2速固定 20-70km/h テスト</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- シンプル車両スペック設定パネル -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-base font-bold text-white flex items-center gap-2">
+                        <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                        車種・型式マルチ検索 &amp; グーネットカタログ連携
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-0.5">車種名・型式・グレード・メーカー・ターボ/ハイブリッド等の複数キーワードで検索し、個別調整できます。</p>
+                </div>
+            </div>
+
+            <!-- 車種検索バー & グーネットカタログ検索ボタン -->
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 space-y-3">
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <div class="relative flex-grow">
+                        <input type="text" id="carSearchInput" oninput="searchCarCatalog()" placeholder="例: GR86 / ZC33S / スバル ターボ 4WD / 軽 / プリウス..." class="w-full bg-slate-900 border border-slate-700 rounded-lg pl-3.5 pr-9 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500">
+                        <button type="button" onclick="clearCarSearch()" id="clearSearchBtn" class="hidden absolute right-2.5 top-2.5 text-slate-400 hover:text-white text-sm">✕</button>
+                    </div>
+                    <a id="goonetSearchLink" href="https://www.goo-net.com/catalog/" target="_blank" rel="noopener noreferrer" class="shrink-0 bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs px-4 py-2.5 rounded-lg flex items-center justify-center gap-1.5 shadow-md shadow-orange-600/20 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                        <span>グーネットでカタログ検索</span>
+                    </a>
+                </div>
+
+                <!-- クイック絞り込みタグ & 検索件数表示 -->
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-slate-500">クイック検索:</span>
+                        <button type="button" onclick="applyQuickKeyword('スポーツ')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition">スポーツ</button>
+                        <button type="button" onclick="applyQuickKeyword('ターボ')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition">ターボ</button>
+                        <button type="button" onclick="applyQuickKeyword('4WD')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition">4WD</button>
+                        <button type="button" onclick="applyQuickKeyword('660cc')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition">軽自動車</button>
+                        <button type="button" onclick="applyQuickKeyword('ハイブリッド')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition">HV/EV</button>
+                        <button type="button" onclick="applyQuickKeyword('ミニバン SUV')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition">ミニバン/SUV</button>
+                    </div>
+                    <span id="searchMatchCount" class="text-slate-400 font-mono-num">表示中: 0車種</span>
+                </div>
+
+                <!-- 検索候補リスト -->
+                <div id="carSearchResults" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+                    <!-- JSで動的に候補カードをレンダリング -->
+                </div>
+
+                <!-- 選択中・カタログスペック表示カード -->
+                <div id="selectedCarCard" class="bg-slate-900/90 border border-blue-500/30 rounded-lg p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800 font-bold text-[11px]">セット中</span>
+                            <strong id="selectedCarName" class="text-white text-sm">カスタム設定 (標準モデル)</strong>
+                        </div>
+                        <p id="selectedCarSpecsSummary" class="text-slate-400 mt-1">カタログ参考値: 車両重量 1,250kg / カタログ出力 150 PS / FR</p>
+                    </div>
+                    <a id="selectedCarGoonetDirect" href="https://www.goo-net.com/catalog/" target="_blank" rel="noopener noreferrer" class="text-orange-400 hover:text-orange-300 underline font-semibold flex items-center gap-1">
+                        <span>この車種のグーネット諸元を見る</span>
+                        <span>↗</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- 個別スペック変更フォーム -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <!-- 車両重量（カタログ値） -->
+                <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5">
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">車両重量 (カタログ値)</label>
+                    <div class="flex items-center gap-2">
+                        <input type="number" id="curbWeightInput" value="1250" min="300" max="4000" step="10" oninput="onManualSpecChange()" class="font-mono-num w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-bold focus:outline-none focus:border-blue-500">
+                        <span class="text-xs font-bold text-slate-400 shrink-0">kg</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-1">車検証やグーネットの車両重量</p>
+                </div>
+
+                <!-- 乗員・積載重量 -->
+                <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5">
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">乗員・荷物重量</label>
+                    <div class="flex items-center gap-2">
+                        <input type="number" id="payloadWeightInput" value="75" min="0" max="1000" step="5" oninput="onManualSpecChange()" class="font-mono-num w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-bold focus:outline-none focus:border-blue-500">
+                        <span class="text-xs font-bold text-slate-400 shrink-0">kg</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-1">1名乗車なら約65〜75kg</p>
+                </div>
+
+                <!-- 駆動方式（伝達ロス係数） -->
+                <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5">
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">駆動方式（ロス補正）</label>
+                    <select id="drivetrainLoss" onchange="onManualSpecChange()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-medium focus:outline-none focus:border-blue-500">
+                        <option value="1.12">FF / MR / RR (ロス約12%)</option>
+                        <option value="1.15" selected>FR (ロス約15%)</option>
+                        <option value="1.20">4WD / AWD (ロス約20%)</option>
+                        <option value="1.00">補正なし (ホイール出力)</option>
+                    </select>
+                    <p class="text-[11px] text-slate-500 mt-1">エンジン軸出力換算用</p>
+                </div>
+            </div>
+
+            <!-- 燃料残量 10ゲージ & ギア回転慣性補正 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <!-- 10セグメント燃料残量ゲージ -->
+                <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                            <span>⛽ 燃料残量メーター (10段階)</span>
+                        </label>
+                        <span class="font-mono-num text-xs font-bold text-amber-400">
+                            <span id="fuelGaugeLevelText">5 / 10</span>
+                            <span class="text-slate-400 font-normal">(約 +<span id="fuelWeightAddText">19</span>kg)</span>
+                        </span>
+                    </div>
+                    <div id="fuelGaugeContainer" class="grid grid-cols-10 gap-1.5 h-8 select-none" role="slider" aria-label="燃料残量10ゲージ" aria-valuemin="0" aria-valuemax="10" aria-valuenow="5">
+                    </div>
+                    <div class="flex justify-between text-[10px] text-slate-500 mt-1.5 font-mono-num">
+                        <span>E (空: 0)</span>
+                        <span>1/2 (半分: 5)</span>
+                        <span>F (満タン: 10)</span>
+                    </div>
+                </div>
+
+                <!-- 使用ギア・回転慣性ロス設定 -->
+                <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">計測ギア（回転慣性マス補正）</label>
+                        <select id="gearInertiaSelect" onchange="onManualSpecChange()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-medium focus:outline-none focus:border-blue-500">
+                            <option value="1.09">1速固定 (回転慣性 +9%)</option>
+                            <option value="1.07" selected>2速固定・推奨 (回転慣性 +7%)</option>
+                            <option value="1.045">3速固定 (回転慣性 +4.5%)</option>
+                            <option value="1.03">4速 / CVT自動変速 (回転慣性 +3%)</option>
+                        </select>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-1.5">低速ギアほどエンジン・タイヤの回転上昇エネルギーが大きくなるため補正します。</p>
+                </div>
+            </div>
+
+            <!-- カタログ馬力（比較用）＆ 自動平滑化ステータス表示 -->
+            <div class="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between text-xs text-slate-400 gap-3">
+                <div class="flex flex-wrap items-center gap-3">
+                    <div>
+                        実走行総重量: <strong id="totalVehicleWeightDisplay" class="font-mono-num text-sm text-white">1,344</strong> kg
+                        <span class="text-[11px] text-slate-500">(慣性込 <strong id="totalMassDisplay" class="font-mono-num text-slate-300">1,438</strong> kg)</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 border-l border-slate-800 pl-3">
+                        <label for="catalogHpInput" class="text-slate-400">カタログ馬力:</label>
+                        <input type="number" id="catalogHpInput" value="150" min="10" max="1500" step="1" oninput="onManualSpecChange()" class="font-mono-num w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-bold text-right focus:outline-none focus:border-blue-500">
+                        <span>PS</span>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 text-emerald-400 bg-emerald-950/40 border border-emerald-800/50 px-2.5 py-1 rounded-full">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span>速度・加速度連動 自動平滑化ON</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 計測ログ・ベスト記録履歴 -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-base font-bold text-white flex items-center gap-2">
+                    <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                    計測セッション履歴
+                </h2>
+                <button type="button" onclick="saveCurrentRun()" class="text-xs bg-slate-800 hover:bg-slate-700 text-blue-400 font-semibold px-3 py-1.5 rounded-lg border border-slate-700 transition">
+                    + 現在のピークを記録
+                </button>
+            </div>
+
+            <div id="historyList" class="space-y-2 max-h-48 overflow-y-auto">
+                <div class="text-xs text-slate-500 text-center py-4">まだ記録がありません。走行後にピーク値を保存できます。</div>
+            </div>
+        </section>
+
+        <!-- 計算ロジックと安全上の注意 -->
+        <section class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-4 text-xs text-slate-400 space-y-2">
+            <div class="font-bold text-slate-300 flex items-center gap-1.5">
+                <svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                20-70km/h 簡易計測のコツと安全上の注意
+            </div>
+            <p class="leading-relaxed">
+                ・<strong>なぜ20-70km/hなのか？</strong> 速度の2乗に比例する空気抵抗が小さいため車体の形状差がほぼ無視でき、さらに2速（または3速）固定でシフトチェンジのタイムロスも防げるため、シンプルな計算で高い再現性が得られます。<br>
+                ・<strong>計測手順:</strong> 15km/h前後まで減速してギアを2速（ATはマニュアルモードやL/2レンジ）に固定し、20km/h手前から70km/hを超えるまでアクセルを踏み込みます。70km/h到達時点でタイムと最大馬力が自動確定・保存されます。<br>
+                ・<strong>安全遵守:</strong> 運転中のスマホ操作は厳禁です。必ず同乗者が操作し、見通しの良い安全な場所で法定速度を遵守してください。
+            </p>
+        </section>
+
+    </main>
+
+    <footer class="text-center py-4 text-[11px] text-slate-600 border-t border-slate-900">
+        Virtual Dyno 20-70km/h Edition • 物理演算ベースの推定値であり公的証明には使用できません
+    </footer>
+
+    <script>
+        // ==========================================
+        // 状態管理と物理定数
+        // ==========================================
+        const PHYSICS = {
+            GRAVITY: 9.80665,
+            AIR_DENSITY: 1.225,
+            STANDARD_CDA: 0.65,
+            ROLLING_COEFF: 0.013,
+            WATTS_PER_PS: 735.49875
+        };
+
+        const SPRINT_CONFIG = {
+            START_KMH: 20,
+            END_KMH: 70
+        };
+
+        let state = {
+            isTracking: false,
+            isSimulating: false,
+            watchId: null,
+            wakeLock: null,
+            simInterval: null,
+            lastPoint: null,
+            gpsFixCount: 0,
+            highAccuracyMode: true,
+            fuelLevel: 5,
+            tankCapacityLiters: 50,
+            imu: {
+                enabled: false,
+                calibrated: false,
+                offsetX: 0,
+                offsetY: 0,
+                offsetZ: 0,
+                rawX: 0,
+                rawY: 0,
+                rawZ: 0,
+                filteredForwardMs2: 0,
+                lastUpdate: 0
+            },
+            roundTrip: {
+                enabled: false,
+                outbound: null,
+                inbound: null
+            },
+            filter: {
+                estSpeedMs: null,
+                estAccelMs2: 0,
+                lastTimestamp: null,
+                lastRawSpeedMs: null,
+                lastRawAlt: null,
+                estSlopeRatio: 0,
+                dynamicAlpha: 0.5,
+                modeLabel: '自動: 標準'
+            },
+            currentHp: 0,
+            peakHp: 0,
+            peakSpeedKmh: 0,
+            peakG: 0,
+            catalogHp: 150,
+            sprint: {
+                status: 'waiting',
+                startTime: null,
+                elapsedSec: 0,
+                maxHpInRun: 0,
+                hpSamples: [],
+                lastSpeedKmh: 0
+            },
+            chartData: [],
+            historyLogs: []
+        };
+
+        // 国産人気車種カタログデータベース
+        const CAR_CATALOG_DB = [
+            { id: 'gr86_zn8', maker: 'トヨタ', name: 'GR86 RZ / SZ (ZN8)', keywords: 'gr86 zn8 86 ハチロク スポーツ na 2.4', curbWeight: 1270, catalogHp: 235, drivetrain: '1.15', driveLabel: 'FR', tankL: 50, engine: '2.4L 水平対向4気筒' },
+            { id: '86_zn6', maker: 'トヨタ', name: '86 GT / GTリミテッド (ZN6)', keywords: '86 zn6 ハチロク スポーツ na 2.0', curbWeight: 1240, catalogHp: 207, drivetrain: '1.15', driveLabel: 'FR', tankL: 50, engine: '2.0L 水平対向4気筒' },
+            { id: 'yaris_gr', maker: 'トヨタ', name: 'GRヤリス RZ ハイパフォーマンス (GXPA16)', keywords: 'grヤリス gxpa16 yaris スポーツ ターボ 4wd', curbWeight: 1280, catalogHp: 272, drivetrain: '1.20', driveLabel: '4WD', tankL: 50, engine: '1.6L 直3ターボ' },
+            { id: 'corolla_gr', maker: 'トヨタ', name: 'GRカローラ RZ (GZEA14H)', keywords: 'grカローラ gzea14h corolla スポーツ ターボ 4wd', curbWeight: 1470, catalogHp: 304, drivetrain: '1.20', driveLabel: '4WD', tankL: 50, engine: '1.6L 直3ターボ' },
+            { id: 'supra_db02', maker: 'トヨタ', name: 'GRスープラ RZ (DB02 / DB42)', keywords: 'スープラ supra db02 db42 スポーツ ターボ', curbWeight: 1530, catalogHp: 387, drivetrain: '1.15', driveLabel: 'FR', tankL: 52, engine: '3.0L 直6ターボ' },
+            { id: 'prius_60', maker: 'トヨタ', name: 'プリウス Z / G 2.0 (MXWH60)', keywords: 'プリウス prius mxwh60 ハイブリッド hv', curbWeight: 1420, catalogHp: 196, drivetrain: '1.12', driveLabel: 'FF', tankL: 43, engine: '2.0L ハイブリッド' },
+            { id: 'alphard_40', maker: 'トヨタ', name: 'アルファード Z ハイブリッド (AAHH40W)', keywords: 'アルファード ヴェルファイア alphard aahh40w ミニバン ハイブリッド', curbWeight: 2160, catalogHp: 250, drivetrain: '1.12', driveLabel: 'FF', tankL: 60, engine: '2.5L ハイブリッド' },
+            { id: 'hiace_200', maker: 'トヨタ', name: 'ハイエースバン スーパーGL (GDH201V 2.8DT)', keywords: 'ハイエース hiace gdh201 trh200 ディーゼル ターボ バン', curbWeight: 1920, catalogHp: 151, drivetrain: '1.15', driveLabel: 'FR', tankL: 70, engine: '2.8L ディーゼルターボ' },
+            { id: 'landcruiser_250', maker: 'トヨタ', name: 'ランドクルーザー250 VX (GDJ250W 2.8DT)', keywords: 'ランドクルーザー ランクル250 gdj250w suv ディーゼル ターボ 4wd', curbWeight: 2410, catalogHp: 204, drivetrain: '1.20', driveLabel: '4WD', tankL: 80, engine: '2.8L ディーゼルターボ' },
+            { id: 'swift_zc33s', maker: 'スズキ', name: 'スイフトスポーツ (ZC33S 6MT)', keywords: 'スイフトスポーツ zc33s スイスポ スポーツ ターボ', curbWeight: 970, catalogHp: 140, drivetrain: '1.12', driveLabel: 'FF', tankL: 37, engine: '1.4L 直4ターボ' },
+            { id: 'swift_zc32s', maker: 'スズキ', name: 'スイフトスポーツ (ZC32S 6MT)', keywords: 'スイフトスポーツ zc32s スイスポ スポーツ na', curbWeight: 1040, catalogHp: 136, drivetrain: '1.12', driveLabel: 'FF', tankL: 42, engine: '1.6L 直4 NA' },
+            { id: 'alto_works', maker: 'スズキ', name: 'アルトワークス (HA36S 5MT)', keywords: 'アルトワークス ha36s alto 軽自動車 660cc ターボ スポーツ', curbWeight: 670, catalogHp: 64, drivetrain: '1.12', driveLabel: 'FF', tankL: 27, engine: '660cc 直3ターボ' },
+            { id: 'jimny_jb64', maker: 'スズキ', name: 'ジムニー XC / XL (JB64W 5MT)', keywords: 'ジムニー jb64w jimny 軽自動車 660cc ターボ suv 4wd', curbWeight: 1030, catalogHp: 64, drivetrain: '1.20', driveLabel: '4WD', tankL: 40, engine: '660cc 直3ターボ' },
+            { id: 'civic_fl5', maker: 'ホンダ', name: 'シビック タイプR (FL5)', keywords: 'シビック タイプr fl5 civic スポーツ ターボ', curbWeight: 1430, catalogHp: 330, drivetrain: '1.12', driveLabel: 'FF', tankL: 47, engine: '2.0L 直4ターボ' },
+            { id: 'civic_fk8', maker: 'ホンダ', name: 'シビック タイプR (FK8)', keywords: 'シビック タイプr fk8 civic スポーツ ターボ', curbWeight: 1390, catalogHp: 320, drivetrain: '1.12', driveLabel: 'FF', tankL: 46, engine: '2.0L 直4ターボ' },
+            { id: 's2000_ap1', maker: 'ホンダ', name: 'S2000 ベースグレード (AP1 / AP2)', keywords: 's2000 ap1 ap2 エスニ スポーツ na', curbWeight: 1250, catalogHp: 250, drivetrain: '1.15', driveLabel: 'FR', tankL: 50, engine: '2.0L 直4 VTEC' },
+            { id: 's660_jw5', maker: 'ホンダ', name: 'S660 α / β (JW5 6MT)', keywords: 's660 jw5 エスロク 軽自動車 660cc ターボ スポーツ', curbWeight: 830, catalogHp: 64, drivetrain: '1.12', driveLabel: 'MR', tankL: 25, engine: '660cc 直3ターボ' },
+            { id: 'nbox_jf3', maker: 'ホンダ', name: 'N-BOX カスタム ターボ (JF3 / JF5)', keywords: 'n-box nbox jf3 jf5 エヌボックス 軽自動車 660cc ターボ', curbWeight: 910, catalogHp: 64, drivetrain: '1.12', driveLabel: 'FF', tankL: 27, engine: '660cc 直3ターボ' },
+            { id: 'roadster_nd5rc', maker: 'マツダ', name: 'ロードスター S Special (ND5RC 6MT)', keywords: 'ロードスター nd5rc nd roadster スポーツ na', curbWeight: 1010, catalogHp: 136, drivetrain: '1.15', driveLabel: 'FR', tankL: 40, engine: '1.5L 直4 NA' },
+            { id: 'roadster_nderc', maker: 'マツダ', name: 'ロードスター RF VS (NDERC 6MT)', keywords: 'ロードスター rf nderc nd roadster スポーツ na', curbWeight: 1100, catalogHp: 184, drivetrain: '1.15', driveLabel: 'FR', tankL: 45, engine: '2.0L 直4 NA' },
+            { id: 'rx7_fd3s', maker: 'マツダ', name: 'RX-7 タイプR バサースト (FD3S)', keywords: 'rx-7 rx7 fd3s セブン ロータリー スポーツ ターボ', curbWeight: 1260, catalogHp: 280, drivetrain: '1.15', driveLabel: 'FR', tankL: 76, engine: '1.3L ロータリーターボ' },
+            { id: 'mazda3_bp', maker: 'マツダ', name: 'MAZDA3 ファストバック XD (BP8P)', keywords: 'mazda3 マツダ3 bp8p bp5p ディーゼル ターボ', curbWeight: 1410, catalogHp: 130, drivetrain: '1.12', driveLabel: 'FF', tankL: 51, engine: '1.8L ディーゼルターボ' },
+            { id: 'wrx_vbh', maker: 'スバル', name: 'WRX S4 STI Sport R (VBH)', keywords: 'wrx s4 vbh スバル スポーツ ターボ 4wd', curbWeight: 1600, catalogHp: 275, drivetrain: '1.20', driveLabel: '4WD', tankL: 63, engine: '2.4L 水平対向4気筒ターボ' },
+            { id: 'wrx_vab', maker: 'スバル', name: 'WRX STI タイプS (VAB 6MT)', keywords: 'wrx sti vab ej20 スバル スポーツ ターボ 4wd', curbWeight: 1490, catalogHp: 308, drivetrain: '1.20', driveLabel: '4WD', tankL: 60, engine: '2.0L 水平対向4気筒ターボ' },
+            { id: 'levorg_vn5', maker: 'スバル', name: 'レヴォーグ STI Sport (VN5)', keywords: 'レヴォーグ vn5 levorg ステーションワゴン ターボ 4wd', curbWeight: 1570, catalogHp: 177, drivetrain: '1.20', driveLabel: '4WD', tankL: 63, engine: '1.8L 水平対向4気筒ターボ' },
+            { id: 'brz_zd8', maker: 'スバル', name: 'BRZ S / R (ZD8 6MT)', keywords: 'brz zd8 スバル スポーツ na 2.4', curbWeight: 1270, catalogHp: 235, drivetrain: '1.15', driveLabel: 'FR', tankL: 50, engine: '2.4L 水平対向4気筒' },
+            { id: 'fairlady_rz34', maker: '日産', name: 'フェアレディZ Version ST (RZ34)', keywords: 'フェアレディz rz34 z34 スポーツ ターボ', curbWeight: 1590, catalogHp: 405, drivetrain: '1.15', driveLabel: 'FR', tankL: 62, engine: '3.0L V6ツインターボ' },
+            { id: 'gtr_r35', maker: '日産', name: 'GT-R Pure edition (R35)', keywords: 'gt-r gtr r35 スポーツ ターボ 4wd', curbWeight: 1760, catalogHp: 570, drivetrain: '1.20', driveLabel: '4WD', tankL: 74, engine: '3.8L V6ツインターボ' },
+            { id: 'skyline_bnr34', maker: '日産', name: 'スカイライン GT-R Vスペック (BNR34)', keywords: 'スカイライン gt-r bnr34 r34 rb26 スポーツ ターボ 4wd', curbWeight: 1560, catalogHp: 280, drivetrain: '1.20', driveLabel: '4WD', tankL: 65, engine: '2.6L 直6ツインターボ' },
+            { id: 'note_aura', maker: '日産', name: 'ノート オーラ NISMO (FE13)', keywords: 'ノート オーラ nismo fe13 ハイブリッド e-power', curbWeight: 1270, catalogHp: 136, drivetrain: '1.12', driveLabel: 'FF', tankL: 36, engine: '1.2L e-POWER' },
+            { id: 'lancer_cz4a', maker: '三菱', name: 'ランサーエボリューションX GSR (CZ4A)', keywords: 'ランエボ エボ10 cz4a ランサー スポーツ ターボ 4wd', curbWeight: 1530, catalogHp: 300, drivetrain: '1.20', driveLabel: '4WD', tankL: 55, engine: '2.0L 直4ターボ' },
+            { id: 'copen_la400k', maker: 'ダイハツ', name: 'コペン GRスポーツ / ローブ (LA400K)', keywords: 'コペン la400k copen 軽自動車 660cc ターボ スポーツ', curbWeight: 850, catalogHp: 64, drivetrain: '1.12', driveLabel: 'FF', tankL: 30, engine: '660cc 直3ターボ' }
+        ];
+
+        // ==========================================
+        // 実行環境診断 & 単体HTMLダウンロード・コピー機能
+        // ==========================================
+        function isRunningInIframe() {
+            try {
+                return window.self !== window.top;
+            } catch (e) {
+                return true;
+            }
+        }
+
+        async function runGpsDiagnostics() {
+            const banner = document.getElementById('envWarningBanner');
+            const titleEl = document.getElementById('envWarningTitle');
+            const descEl = document.getElementById('envWarningDesc');
+            const diagSecure = document.getElementById('diagSecure');
+            const diagIframe = document.getElementById('diagIframe');
+            const diagPerm = document.getElementById('diagPerm');
+            const diagErr = document.getElementById('diagLastError');
+
+            const inIframe = isRunningInIframe();
+            const isSecure = window.isSecureContext;
+            const protocol = window.location.protocol;
+            const isFile = protocol === 'file:' || protocol === 'content:';
+
+            diagSecure.textContent = isSecure ? `OK (${protocol})` : `NG (${protocol})`;
+            diagSecure.className = isSecure ? 'text-emerald-400' : 'text-red-400';
+
+            diagIframe.textContent = inIframe ? 'NG (埋め込みiframe)' : 'OK (通常ページ)';
+            diagIframe.className = inIframe ? 'text-amber-400' : 'text-emerald-400';
+
+            let permState = '未確認 (Safari等)';
+            if (navigator.permissions && navigator.permissions.query) {
+                try {
+                    const res = await navigator.permissions.query({ name: 'geolocation' });
+                    if (res.state === 'granted') {
+                        permState = '許可済み (granted)';
+                        diagPerm.className = 'text-emerald-400';
+                    } else if (res.state === 'prompt') {
+                        permState = '未許可 (prompt)';
+                        diagPerm.className = 'text-blue-300';
+                    } else {
+                        permState = '拒否中 (denied)';
+                        diagPerm.className = 'text-red-400';
+                    }
+                } catch (e) {
+                    permState = '取得不可 (制限環境)';
+                    diagPerm.className = 'text-amber-400';
+                }
+            }
+            diagPerm.textContent = permState;
+
+            if (inIframe) {
+                banner.classList.remove('hidden');
+                titleEl.textContent = 'Gemini等のプレビュー画面（iframe内）で起動しています';
+                descEl.textContent = 'このプレビュー枠内ではブラウザのセキュリティ制限によりGPS位置情報が必ず失敗します。実車でGPSを使うには、下のボタンからHTMLを保存してHTTPS環境（Netlify DropやGitHub Pages等）で開いてください。';
+                diagErr.innerHTML = '<span class="text-amber-300 font-semibold">診断結果:</span> iframe内で起動中のため、位置情報APIがブロックされています。HTMLを保存して外部ブラウザ（HTTPS）で開いてください。';
+            } else if (isFile || !isSecure) {
+                banner.classList.remove('hidden');
+                titleEl.textContent = `HTTPS以外の環境 (${protocol}) で開かれています`;
+                descEl.textContent = 'スマホのブラウザはセキュリティ仕様上、file:// や http:// ではGPS位置情報を拒否します。下のガイドの手順でHTTPS URLにして開くとGPSが動作します。';
+                diagErr.innerHTML = `<span class="text-red-300 font-semibold">診断結果:</span> セキュア接続(HTTPS)ではないためGPSが拒否されます (${protocol})。`;
+            } else if (permState.includes('denied')) {
+                diagErr.innerHTML = '<span class="text-red-300 font-semibold">診断結果:</span> ブラウザの位置情報権限が「拒否」になっています。アドレスバー横のアイコン（または端末設定 → 位置情報サービス）から許可に変更して再読み込みしてください。';
+            } else {
+                diagErr.innerHTML = '<span class="text-emerald-300 font-semibold">診断結果:</span> 実行環境は正常です。「現在地GPSをテスト取得」を押して位置情報の許可を承認してください。';
+            }
+        }
+
+        function toggleDeployGuide() {
+            const box = document.getElementById('deployGuideBox');
+            box.classList.toggle('hidden');
+        }
+
+        function buildCleanStandaloneHtml() {
+            const clone = document.documentElement.cloneNode(true);
+            const warn = clone.querySelector('#envWarningBanner');
+            if (warn) warn.classList.add('hidden');
+            const toast = clone.querySelector('#toastMessage');
+            if (toast) toast.classList.add('hidden');
+            return '<!DOCTYPE html>\n' + clone.outerHTML;
+        }
+
+        function downloadStandaloneHtml() {
+            try {
+                const htmlContent = buildCleanStandaloneHtml();
+                const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'index.html';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                showToast('index.html として保存しました！そのままNetlify Drop等に配置できます。', 'info');
+            } catch (err) {
+                showToast('ダウンロードが制限されています。「コードをコピー」ボタンをお試しください。', 'error');
+            }
+        }
+
+        async function copyStandaloneHtml() {
+            try {
+                const htmlContent = buildCleanStandaloneHtml();
+                await navigator.clipboard.writeText(htmlContent);
+                showToast('アプリ全体のHTMLコードをクリップボードにコピーしました！', 'info');
+            } catch (err) {
+                showToast('自動コピーが制限されています。エディタのコピーボタンからコピーしてください。', 'warning');
+            }
+        }
+
+        // ==========================================
+        // トースト通知・ステータス表示ユーティリティ
+        // ==========================================
+        let toastTimer = null;
+
+        function showToast(message, type = 'info') {
+            const el = document.getElementById('toastMessage');
+            const textEl = document.getElementById('toastText');
+            textEl.textContent = message;
+
+            el.className = 'rounded-xl p-3.5 text-sm font-medium border transition-all duration-300 flex items-center justify-between';
+            if (type === 'error') {
+                el.classList.add('bg-red-950/80', 'border-red-500/50', 'text-red-200');
+            } else if (type === 'warning') {
+                el.classList.add('bg-amber-950/80', 'border-amber-500/50', 'text-amber-200');
+            } else {
+                el.classList.add('bg-blue-950/80', 'border-blue-500/50', 'text-blue-100');
+            }
+
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                hideToast();
+            }, 7000);
+        }
+
+        function hideToast() {
+            const el = document.getElementById('toastMessage');
+            if (el) el.classList.add('hidden');
+        }
+
+        function updateStatusBadge(mode) {
+            const dot = document.getElementById('gpsStatusDot');
+            const text = document.getElementById('gpsStatusText');
+            if (mode === 'gps') {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+                text.textContent = 'GPS計測中';
+            } else if (mode === 'sim') {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+                text.textContent = 'テスト走行中';
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+                text.textContent = '待機中';
+            }
+        }
+
+        // ==========================================
+        // 車種カタログ検索 & 10段階燃料ゲージ & 重量計算
+        // ==========================================
+        function initFuelGauge() {
+            const container = document.getElementById('fuelGaugeContainer');
+            if (!container) return;
+            container.innerHTML = '';
+            for (let i = 1; i <= 10; i++) {
+                const seg = document.createElement('button');
+                seg.type = 'button';
+                seg.dataset.level = i;
+                seg.className = 'rounded-md transition-all border border-slate-700/80 focus:outline-none';
+                seg.onclick = () => {
+                    const nextLevel = (state.fuelLevel === i && i === 1) ? 0 : i;
+                    setFuelLevel(nextLevel);
+                };
+                container.appendChild(seg);
+            }
+            setFuelLevel(state.fuelLevel);
+        }
+
+        function setFuelLevel(level) {
+            state.fuelLevel = Math.max(0, Math.min(10, level));
+            const container = document.getElementById('fuelGaugeContainer');
+            if (container) {
+                container.setAttribute('aria-valuenow', state.fuelLevel);
+                const buttons = container.querySelectorAll('button');
+                buttons.forEach((btn, idx) => {
+                    const segNum = idx + 1;
+                    if (segNum <= state.fuelLevel) {
+                        if (state.fuelLevel <= 2) {
+                            btn.className = 'rounded-md transition-all bg-red-500 border border-red-400 shadow-sm shadow-red-500/40';
+                        } else if (state.fuelLevel <= 5) {
+                            btn.className = 'rounded-md transition-all bg-amber-400 border border-amber-300 shadow-sm shadow-amber-400/30';
+                        } else {
+                            btn.className = 'rounded-md transition-all bg-emerald-400 border border-emerald-300 shadow-sm shadow-emerald-400/30';
+                        }
+                    } else {
+                        btn.className = 'rounded-md transition-all bg-slate-900 border border-slate-800 hover:border-slate-600';
+                    }
+                });
+            }
+            updateTotalMass();
+        }
+
+        function updateTotalMass() {
+            const curbWeight = parseFloat(document.getElementById('curbWeightInput').value) || 1250;
+            const payloadWeight = parseFloat(document.getElementById('payloadWeightInput').value) || 0;
+            const gearInertia = parseFloat(document.getElementById('gearInertiaSelect').value) || 1.07;
+
+            const fuelLiters = (state.tankCapacityLiters * state.fuelLevel) / 10;
+            const fuelWeightKg = Math.round(fuelLiters * 0.75);
+
+            document.getElementById('fuelGaugeLevelText').textContent = `${state.fuelLevel} / 10`;
+            document.getElementById('fuelWeightAddText').textContent = fuelWeightKg;
+
+            const realVehicleWeight = Math.round(curbWeight + payloadWeight + fuelWeightKg);
+            const equivalentMass = Math.round(realVehicleWeight * gearInertia);
+
+            document.getElementById('totalVehicleWeightDisplay').textContent = realVehicleWeight.toLocaleString();
+            document.getElementById('totalMassDisplay').textContent = equivalentMass.toLocaleString();
+
+            return realVehicleWeight;
+        }
+
+        function onManualSpecChange() {
+            const hpVal = parseFloat(document.getElementById('catalogHpInput').value);
+            if (!isNaN(hpVal) && hpVal > 0) {
+                state.catalogHp = hpVal;
+            }
+            updateTotalMass();
+            updateCatalogCompareBadge();
+        }
+
+        function searchCarCatalog() {
+            const inputEl = document.getElementById('carSearchInput');
+            const clearBtn = document.getElementById('clearSearchBtn');
+            const rawQuery = (inputEl.value || '').trim();
+            clearBtn.classList.toggle('hidden', rawQuery.length === 0);
+
+            const goonetLink = document.getElementById('goonetSearchLink');
+            if (rawQuery.length > 0) {
+                goonetLink.href = `https://www.google.com/search?q=${encodeURIComponent('site:goo-net.com/catalog ' + rawQuery)}`;
+            } else {
+                goonetLink.href = 'https://www.goo-net.com/catalog/';
+            }
+
+            const tokens = rawQuery.toLowerCase().split(/[\s　]+/).filter(Boolean);
+            let matched = CAR_CATALOG_DB;
+
+            if (tokens.length > 0) {
+                matched = CAR_CATALOG_DB.filter((car) => {
+                    const haystack = `${car.maker} ${car.name} ${car.keywords} ${car.driveLabel} ${car.engine}`.toLowerCase();
+                    if (rawQuery === 'ミニバン SUV') {
+                        return haystack.includes('ミニバン') || haystack.includes('suv');
+                    }
+                    return tokens.every((tk) => haystack.includes(tk));
+                });
+            }
+
+            document.getElementById('searchMatchCount').textContent = `表示中: ${matched.length}車種`;
+            const resultsEl = document.getElementById('carSearchResults');
+
+            if (matched.length === 0) {
+                resultsEl.innerHTML = `
+                    <div class="col-span-full text-xs text-slate-400 bg-slate-900/70 border border-slate-800 rounded-lg p-3 text-center">
+                        データベースに該当車種がありません。右上の「グーネットでカタログ検索」から重量を調べて下のフォームへ直接入力できます。
+                    </div>
+                `;
+                return;
+            }
+
+            resultsEl.innerHTML = matched.slice(0, 12).map((car) => `
+                <button type="button" onclick="selectCarFromCatalog('${car.id}')" class="text-left bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-blue-500/60 rounded-lg p-2.5 transition group">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[10px] font-bold text-blue-400">${car.maker}</span>
+                        <span class="text-[10px] font-mono-num px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${car.driveLabel} / ${car.curbWeight}kg</span>
+                    </div>
+                    <div class="text-xs font-bold text-white group-hover:text-blue-200 mt-0.5 truncate">${car.name}</div>
+                    <div class="text-[11px] text-slate-400 mt-0.5 flex items-center justify-between">
+                        <span>${car.engine}</span>
+                        <span class="font-mono-num text-amber-400 font-bold">${car.catalogHp} PS</span>
+                    </div>
+                </button>
+            `).join('');
+        }
+
+        function clearCarSearch() {
+            document.getElementById('carSearchInput').value = '';
+            searchCarCatalog();
+        }
+
+        function applyQuickKeyword(kw) {
+            document.getElementById('carSearchInput').value = kw;
+            searchCarCatalog();
+        }
+
+        function selectCarFromCatalog(carId) {
+            const car = CAR_CATALOG_DB.find((c) => c.id === carId);
+            if (!car) return;
+
+            document.getElementById('curbWeightInput').value = car.curbWeight;
+            document.getElementById('drivetrainLoss').value = car.drivetrain;
+            document.getElementById('catalogHpInput').value = car.catalogHp;
+            state.catalogHp = car.catalogHp;
+            state.tankCapacityLiters = car.tankL || 50;
+
+            document.getElementById('selectedCarName').textContent = `${car.maker} ${car.name}`;
+            document.getElementById('selectedCarSpecsSummary').textContent =
+                `カタログ参考値: 車両重量 ${car.curbWeight.toLocaleString()}kg / カタログ出力 ${car.catalogHp} PS / ${car.driveLabel} / タンク ${car.tankL}L`;
+            document.getElementById('selectedCarGoonetDirect').href =
+                `https://www.google.com/search?q=${encodeURIComponent('site:goo-net.com/catalog ' + car.maker + ' ' + car.name)}`;
+
+            updateTotalMass();
+            updateCatalogCompareBadge();
+            showToast(`${car.maker} ${car.name} のスペックをセットしました！`, 'info');
+        }
+
+        // ==========================================
+        // スマホ内蔵 Gセンサー (DeviceMotion / 60Hz)
+        // ==========================================
+        async function enableImuSensor() {
+            if (typeof DeviceMotionEvent === 'undefined') {
+                showToast('お使いの端末・ブラウザは加速度センサーに対応していません。', 'error');
+                return;
+            }
+            try {
+                if (typeof DeviceMotionEvent.requestPermission === 'function') {
+                    const permission = await DeviceMotionEvent.requestPermission();
+                    if (permission !== 'granted') {
+                        showToast('加速度センサーの許可が拒否されました。', 'error');
+                        return;
+                    }
+                }
+                if (!state.imu.enabled) {
+                    window.addEventListener('devicemotion', handleDeviceMotion);
+                    state.imu.enabled = true;
+                    document.getElementById('imuDot').className = 'w-2 h-2 rounded-full bg-cyan-400 animate-pulse';
+                    document.getElementById('imuStatusTag').textContent = 'GPS+G融合';
+                    document.getElementById('imuStatusTag').className = 'text-[10px] text-cyan-400 font-bold';
+                    document.getElementById('enableImuBtn').textContent = 'GセンサーON';
+                    document.getElementById('calibrateImuBtn').classList.remove('hidden');
+                    showToast('スマホGセンサーを有効化しました。スマホを車内に固定して「停車0G校正」を押してください。', 'info');
+                }
+            } catch (err) {
+                showToast('Gセンサーの起動に失敗しました（HTTPS環境・実機スマホが必要です）。', 'error');
+            }
+        }
+
+        function handleDeviceMotion(event) {
+            const acc = event.acceleration || event.accelerationIncludingGravity;
+            if (!acc) return;
+            state.imu.rawX = acc.x || 0;
+            state.imu.rawY = acc.y || 0;
+            state.imu.rawZ = acc.z || 0;
+
+            const dx = state.imu.rawX - state.imu.offsetX;
+            const dy = state.imu.rawY - state.imu.offsetY;
+            const dz = state.imu.rawZ - state.imu.offsetZ;
+
+            const mag = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            const sign = (dy >= 0 || dz >= 0) ? 1 : -1;
+            const instantForward = Math.min(12, mag) * sign;
+            state.imu.filteredForwardMs2 = state.imu.filteredForwardMs2 * 0.8 + instantForward * 0.2;
+            state.imu.lastUpdate = Date.now();
+        }
+
+        function calibrateImuZero() {
+            state.imu.offsetX = state.imu.rawX;
+            state.imu.offsetY = state.imu.rawY;
+            state.imu.offsetZ = state.imu.rawZ;
+            state.imu.filteredForwardMs2 = 0;
+            state.imu.calibrated = true;
+            showToast('停車状態の0G基準を校正しました！', 'info');
+        }
+
+        // ==========================================
+        // 往復平均モード (勾配・風速の相殺)
+        // ==========================================
+        function toggleRoundTripMode() {
+            state.roundTrip.enabled = !state.roundTrip.enabled;
+            const btn = document.getElementById('roundTripBtn');
+            const box = document.getElementById('roundTripResultBox');
+
+            if (state.roundTrip.enabled) {
+                btn.textContent = '往復モード: ON';
+                btn.className = 'px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/50 text-xs font-bold transition';
+                box.classList.remove('hidden');
+                showToast('往復平均モードON：まず往路の20-70km/hを計測し、次に反対方向（復路）を計測してください。', 'info');
+            } else {
+                btn.textContent = '往復モード: OFF';
+                btn.className = 'px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition';
+                box.classList.add('hidden');
+            }
+        }
+
+        function resetRoundTripData() {
+            state.roundTrip.outbound = null;
+            state.roundTrip.inbound = null;
+            updateRoundTripUI();
+        }
+
+        function recordRoundTripRun(peakHp, avgHp, timeSec) {
+            if (!state.roundTrip.enabled) return;
+            if (!state.roundTrip.outbound) {
+                state.roundTrip.outbound = { peakHp, avgHp, timeSec };
+                showToast(`往路を記録しました (${peakHp.toFixed(1)} PS)。同じ区間の復路を計測してください！`, 'info');
+            } else {
+                state.roundTrip.inbound = { peakHp, avgHp, timeSec };
+                const trueHp = (state.roundTrip.outbound.peakHp + state.roundTrip.inbound.peakHp) / 2;
+                showToast(`往復計測完了！ 勾配・風速相殺後の推定馬力: ${trueHp.toFixed(1)} PS`, 'info');
+            }
+            updateRoundTripUI();
+        }
+
+        function updateRoundTripUI() {
+            const out = state.roundTrip.outbound;
+            const inb = state.roundTrip.inbound;
+            document.getElementById('outboundHpText').textContent = out ? out.peakHp.toFixed(1) : '--.-';
+            document.getElementById('outboundTimeText').textContent = out ? out.timeSec.toFixed(2) : '--.-';
+            document.getElementById('inboundHpText').textContent = inb ? inb.peakHp.toFixed(1) : '--.-';
+            document.getElementById('inboundTimeText').textContent = inb ? inb.timeSec.toFixed(2) : '--.-';
+
+            if (out && inb) {
+                const avg = (out.peakHp + inb.peakHp) / 2;
+                document.getElementById('roundTripAvgHpText').textContent = avg.toFixed(1);
+            } else {
+                document.getElementById('roundTripAvgHpText').textContent = '--.-';
+            }
+        }
+
+        // ==========================================
+        // 物理演算エンジン & 20-70km/h 自動計測
+        // ==========================================
+        function resetAdaptiveFilter() {
+            state.filter = {
+                estSpeedMs: null,
+                estAccelMs2: 0,
+                lastTimestamp: null,
+                lastRawSpeedMs: null,
+                lastRawAlt: null,
+                estSlopeRatio: 0,
+                dynamicAlpha: 0.5,
+                modeLabel: '自動: 標準'
+            };
+        }
+
+        function resetPeak() {
+            state.peakHp = 0;
+            state.peakSpeedKmh = 0;
+            state.peakG = 0;
+            state.sprint = {
+                status: 'waiting',
+                startTime: null,
+                elapsedSec: 0,
+                maxHpInRun: 0,
+                hpSamples: [],
+                lastSpeedKmh: 0
+            };
+            document.getElementById('peakHpDisplay').textContent = '0.0';
+            document.getElementById('sprintTimeDisplay').textContent = '--.-';
+            document.getElementById('avgSprintHpDisplay').textContent = '0.0';
+            document.getElementById('catalogCompareBadge').classList.add('hidden');
+            updateSprintBanner('waiting', '20km/hを通過すると自動で計測スタートし、70km/hで確定します', '待機中');
+        }
+
+        function updateCatalogCompareBadge() {
+            const badge = document.getElementById('catalogCompareBadge');
+            if (state.peakHp > 0 && state.catalogHp > 0) {
+                const ratio = Math.round((state.peakHp / state.catalogHp) * 100);
+                badge.textContent = `達成率 ${ratio}%`;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        function updateSprintBanner(status, message, badgeText) {
+            const dot = document.getElementById('sprintDot');
+            const textEl = document.getElementById('sprintStatusText');
+            const badge = document.getElementById('sprintProgressBadge');
+
+            textEl.textContent = message;
+            badge.textContent = badgeText;
+
+            if (status === 'running') {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping shrink-0';
+                badge.className = 'font-mono-num font-bold text-amber-300 bg-amber-950/70 px-2 py-0.5 rounded border border-amber-700/60 shrink-0';
+            } else if (status === 'finished') {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0';
+                badge.className = 'font-mono-num font-bold text-emerald-300 bg-emerald-950/70 px-2 py-0.5 rounded border border-emerald-700/60 shrink-0';
+            } else {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-600 shrink-0';
+                badge.className = 'font-mono-num font-bold text-blue-400 bg-blue-950/60 px-2 py-0.5 rounded border border-blue-800/50 shrink-0';
+            }
+        }
+
+        function processTelemetryPoint(rawSpeedMs, rawAlt, timestamp, accuracy) {
+            const safeSpeedMs = Math.max(0, Number(rawSpeedMs) || 0);
+            const dt = state.filter.lastTimestamp ? (timestamp - state.filter.lastTimestamp) / 1000 : 0;
+
+            if (state.filter.estSpeedMs === null || dt <= 0 || dt > 5) {
+                state.filter.estSpeedMs = safeSpeedMs;
+                state.filter.lastRawSpeedMs = safeSpeedMs;
+                state.filter.lastRawAlt = rawAlt;
+                state.filter.lastTimestamp = timestamp;
+                return;
+            }
+
+            let alpha = 0.55;
+            let modeLabel = '(自動: 標準)';
+            if (accuracy !== null && accuracy !== undefined) {
+                if (accuracy <= 6) {
+                    alpha = 0.72;
+                    modeLabel = '(自動: 高応答)';
+                } else if (accuracy >= 15) {
+                    alpha = 0.35;
+                    modeLabel = '(自動: 強平滑)';
+                }
+            }
+            state.filter.dynamicAlpha = alpha;
+            state.filter.modeLabel = modeLabel;
+
+            const prevEstSpeed = state.filter.estSpeedMs;
+            const estSpeedMs = prevEstSpeed * (1 - alpha) + safeSpeedMs * alpha;
+            const gpsAccelMs2 = (estSpeedMs - prevEstSpeed) / dt;
+
+            let fusedAccelMs2 = gpsAccelMs2;
+            if (state.imu.enabled && state.imu.calibrated && (Date.now() - state.imu.lastUpdate < 1000)) {
+                fusedAccelMs2 = gpsAccelMs2 * 0.7 + state.imu.filteredForwardMs2 * 0.3;
+            }
+            const clampedAccel = Math.max(-12, Math.min(12, fusedAccelMs2));
+            state.filter.estAccelMs2 = state.filter.estAccelMs2 * 0.35 + clampedAccel * 0.65;
+
+            const distMoved = estSpeedMs * dt;
+            if (rawAlt !== null && rawAlt !== undefined && state.filter.lastRawAlt !== null && distMoved > 2.0) {
+                const dAlt = rawAlt - state.filter.lastRawAlt;
+                const rawSlope = Math.max(-0.15, Math.min(0.15, dAlt / distMoved));
+                state.filter.estSlopeRatio = state.filter.estSlopeRatio * 0.8 + rawSlope * 0.2;
+            }
+
+            const vehicleMass = updateTotalMass();
+            const gearInertia = parseFloat(document.getElementById('gearInertiaSelect').value) || 1.07;
+            const drivetrainFactor = parseFloat(document.getElementById('drivetrainLoss').value) || 1.15;
+
+            const accelForce = (vehicleMass * gearInertia) * Math.max(0, state.filter.estAccelMs2);
+            const rollingForce = vehicleMass * PHYSICS.GRAVITY * PHYSICS.ROLLING_COEFF;
+            const aeroForce = 0.5 * PHYSICS.AIR_DENSITY * PHYSICS.STANDARD_CDA * estSpeedMs * estSpeedMs;
+            const slopeForce = vehicleMass * PHYSICS.GRAVITY * state.filter.estSlopeRatio;
+
+            const totalForce = Math.max(0, accelForce + rollingForce + aeroForce + slopeForce);
+            const wheelWatts = (state.filter.estAccelMs2 > 0.05 && estSpeedMs > 1.0) ? (totalForce * estSpeedMs) : 0;
+            const engineWatts = wheelWatts * drivetrainFactor;
+            const enginePs = engineWatts / PHYSICS.WATTS_PER_PS;
+            const engineKw = engineWatts / 1000;
+
+            const speedKmh = estSpeedMs * 3.6;
+            const accelG = state.filter.estAccelMs2 / PHYSICS.GRAVITY;
+
+            state.currentHp = enginePs;
+            if (speedKmh > state.peakSpeedKmh) state.peakSpeedKmh = speedKmh;
+            if (accelG > state.peakG) state.peakG = accelG;
+
+            const prevKmh = state.sprint.lastSpeedKmh;
+            if (state.sprint.status === 'waiting') {
+                if (prevKmh < SPRINT_CONFIG.START_KMH && speedKmh >= SPRINT_CONFIG.START_KMH) {
+                    state.sprint.status = 'running';
+                    state.sprint.startTime = timestamp;
+                    state.sprint.maxHpInRun = enginePs;
+                    state.sprint.hpSamples = [enginePs];
+                    updateSprintBanner('running', '20-70km/h 計測中！ そのまま70km/hまで加速してください', '計測中');
+                }
+            } else if (state.sprint.status === 'running') {
+                const elapsed = (timestamp - state.sprint.startTime) / 1000;
+                state.sprint.elapsedSec = elapsed;
+                if (enginePs > state.sprint.maxHpInRun) state.sprint.maxHpInRun = enginePs;
+                state.sprint.hpSamples.push(enginePs);
+
+                document.getElementById('sprintTimeDisplay').textContent = elapsed.toFixed(2);
+                const progressPct = Math.min(100, Math.max(0, Math.round(((speedKmh - 20) / 50) * 100)));
+                updateSprintBanner('running', `20-70km/h 計測中... (${speedKmh.toFixed(1)} km/h / ${elapsed.toFixed(2)}秒)`, `${progressPct}%`);
+
+                if (speedKmh >= SPRINT_CONFIG.END_KMH) {
+                    state.sprint.status = 'finished';
+                    const avgHp = state.sprint.hpSamples.reduce((a, b) => a + b, 0) / state.sprint.hpSamples.length;
+                    state.peakHp = Math.max(state.peakHp, state.sprint.maxHpInRun);
+                    document.getElementById('peakHpDisplay').textContent = state.peakHp.toFixed(1);
+                    document.getElementById('avgSprintHpDisplay').textContent = avgHp.toFixed(1);
+                    updateCatalogCompareBadge();
+                    updateSprintBanner('finished', `計測完了！ 20→70km/h: ${elapsed.toFixed(2)}秒 / 最大 ${state.sprint.maxHpInRun.toFixed(1)} PS`, '完了');
+                    saveCurrentRun(elapsed.toFixed(2), avgHp.toFixed(1));
+                    recordRoundTripRun(state.sprint.maxHpInRun, avgHp, elapsed);
+                } else if (speedKmh < 15) {
+                    state.sprint.status = 'waiting';
+                    updateSprintBanner('waiting', '減速したためリセットしました。20km/h通過で再スタートします', '待機中');
+                }
+            } else if (state.sprint.status === 'finished') {
+                if (speedKmh < 15) {
+                    state.sprint.status = 'waiting';
+                    updateSprintBanner('waiting', '次回の計測スタンバイ完了！ 20km/h通過で自動スタートします', '待機中');
+                }
+            }
+            state.sprint.lastSpeedKmh = speedKmh;
+
+            if (enginePs > state.peakHp) {
+                state.peakHp = enginePs;
+                document.getElementById('peakHpDisplay').textContent = state.peakHp.toFixed(1);
+                updateCatalogCompareBadge();
+            }
+
+            document.getElementById('currentHpDisplay').textContent = enginePs.toFixed(1);
+            document.getElementById('currentKwDisplay').textContent = `(${engineKw.toFixed(1)} kW)`;
+            const barMax = Math.max(120, state.catalogHp * 1.2);
+            document.getElementById('powerBar').style.width = `${Math.min(100, (enginePs / barMax) * 100)}%`;
+
+            document.getElementById('speedDisplay').textContent = speedKmh.toFixed(1);
+            document.getElementById('accelGDisplay').textContent = `${accelG >= 0 ? '+' : ''}${accelG.toFixed(2)}`;
+            document.getElementById('slopeDisplay').textContent = (state.filter.estSlopeRatio * 100).toFixed(1);
+            document.getElementById('accuracyDisplay').textContent = (accuracy !== null && accuracy !== undefined) ? Math.round(accuracy) : '--';
+            document.getElementById('autoSmoothLevelDisplay').textContent = modeLabel;
+
+            pushChartPoint(enginePs, speedKmh);
+
+            state.filter.estSpeedMs = estSpeedMs;
+            state.filter.lastRawSpeedMs = safeSpeedMs;
+            state.filter.lastRawAlt = rawAlt;
+            state.filter.lastTimestamp = timestamp;
+        }
+
+        // ==========================================
+        // GPS実車計測制御（診断ログ・自動フォールバック対応）
+        // ==========================================
+        function calcDistanceMeters(lat1, lon1, lat2, lon2) {
+            const R = 6371000;
+            const toRad = (deg) => (deg * Math.PI) / 180;
+            const dLat = toRad(lat2 - lat1);
+            const dLon = toRad(lon2 - lon1);
+            const a =
+                Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return R * c;
+        }
+
+        async function requestWakeLock() {
+            if (!('wakeLock' in navigator)) return;
+            try {
+                state.wakeLock = await navigator.wakeLock.request('screen');
+                document.getElementById('wakeLockBadge').classList.remove('hidden');
+                state.wakeLock.addEventListener('release', () => {
+                    document.getElementById('wakeLockBadge').classList.add('hidden');
+                });
+            } catch (err) {}
+        }
+
+        async function releaseWakeLock() {
+            if (state.wakeLock) {
+                try {
+                    await state.wakeLock.release();
+                } catch (err) {}
+                state.wakeLock = null;
+            }
+            document.getElementById('wakeLockBadge').classList.add('hidden');
+        }
+
+        function updateGpsRawMonitor(lat, lon, alt, speedSource, timestamp) {
+            state.gpsFixCount += 1;
+            const timeStr = new Date(timestamp || Date.now()).toLocaleTimeString('ja-JP', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+            document.getElementById('gpsLatDisplay').textContent = lat.toFixed(6);
+            document.getElementById('gpsLonDisplay').textContent = lon.toFixed(6);
+            const altText = (alt !== null && alt !== undefined && !isNaN(alt)) ? `${alt.toFixed(1)}m` : '--m';
+            document.getElementById('gpsAltSourceDisplay').textContent = `${altText} / ${speedSource}`;
+            document.getElementById('gpsFixCountDisplay').textContent = `${state.gpsFixCount}回 (${timeStr})`;
+
+            const liveDot = document.getElementById('gpsLiveDot');
+            liveDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
+        }
+
+        function formatGpsErrorMessage(err) {
+            const inIframe = isRunningInIframe();
+            const isSecure = window.isSecureContext;
+            const rawDetail = `[code:${err.code}] ${err.message || '詳細なし'}`;
+
+            let friendly = '';
+            if (err.code === 1) {
+                if (inIframe) {
+                    friendly = 'Geminiプレビュー(iframe)の制限によりGPSがブロックされました。上の「HTMLファイルを保存」からスマホのHTTPSブラウザで開いてください。';
+                } else if (!isSecure) {
+                    friendly = `HTTPSではないためGPSが拒否されました(${window.location.protocol})。Netlify Drop等でHTTPS化して開いてください。`;
+                } else {
+                    friendly = '位置情報の利用が拒否されています。ブラウザの設定（iPhoneは「設定 > プライバシー > 位置情報サービス > Safari」）から許可をONにしてください。';
+                }
+            } else if (err.code === 2) {
+                friendly = 'GPS衛星を受信できません。屋外または窓際に移動し、スマホ本体の位置情報(GPS)がONか確認してください。';
+            } else if (err.code === 3) {
+                friendly = 'GPS測位がタイムアウトしました（屋内だと衛星を掴みにくくなります）。';
+            } else {
+                friendly = `位置情報の取得に失敗しました。`;
+            }
+
+            const diagErr = document.getElementById('diagLastError');
+            if (diagErr) {
+                diagErr.innerHTML = `<span class="text-red-400 font-bold">エラー詳細 ${rawDetail}:</span> <span class="text-slate-200">${friendly}</span>`;
+            }
+            return friendly;
+        }
+
+        /**
+         * 単発テスト測位（高精度で失敗したら通常精度Wi-Fi/基地局測位に自動フォールバック）
+         */
+        function testSingleGpsFix(useHighAccuracy = true) {
+            if (!('geolocation' in navigator)) {
+                showToast('お使いのブラウザはGPS位置情報に対応していません。', 'error');
+                return;
+            }
+
+            const modeText = useHighAccuracy ? '高精度GPS' : '標準精度(Wi-Fi/基地局)';
+            showToast(`現在地をテスト取得しています (${modeText})...`, 'info');
+            const diagErr = document.getElementById('diagLastError');
+            if (diagErr) {
+                diagErr.innerHTML = `<span class="text-blue-300 font-semibold">測位テスト中:</span> ${modeText}で位置情報を要求しています...`;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const { latitude, longitude, speed, altitude, accuracy } = pos.coords;
+                    const ts = pos.timestamp || Date.now();
+                    const source = (speed !== null && speed !== undefined && !isNaN(speed)) ? 'GPS直接' : (useHighAccuracy ? '座標算出' : '簡易測位');
+                    updateGpsRawMonitor(latitude, longitude, altitude, source, ts);
+                    document.getElementById('accuracyDisplay').textContent = accuracy !== null ? Math.round(accuracy) : '--';
+                    if (diagErr) {
+                        diagErr.innerHTML = `<span class="text-emerald-400 font-bold">取得成功 (${modeText}):</span> 緯度 ${latitude.toFixed(5)} / 経度 ${longitude.toFixed(5)} (精度 ±${Math.round(accuracy)}m)`;
+                    }
+                    showToast(`GPS受信成功！ (${modeText} / 精度 ±${Math.round(accuracy)}m)`, 'info');
+                },
+                (err) => {
+                    // 高精度でタイムアウト(3)または取得不能(2)だった場合、通常精度へ自動フォールバック
+                    if (useHighAccuracy && (err.code === 2 || err.code === 3)) {
+                        showToast('高精度GPSで受信できなかったため、Wi-Fi/基地局測位へ自動切替して再試行します...', 'warning');
+                        testSingleGpsFix(false);
+                        return;
+                    }
+                    const msg = formatGpsErrorMessage(err);
+                    showToast(msg, 'error');
+                    runGpsDiagnostics();
+                },
+                {
+                    enableHighAccuracy: useHighAccuracy,
+                    maximumAge: useHighAccuracy ? 0 : 10000,
+                    timeout: useHighAccuracy ? 10000 : 15000
+                }
+            );
+        }
+
+        function toggleGpsTracking() {
+            if (state.isSimulating) {
+                stopSimulation();
+            }
+            if (state.isTracking) {
+                stopGpsTracking();
+            } else {
+                startGpsTracking(true);
+            }
+        }
+
+        function startGpsTracking(useHighAccuracy = true) {
+            if (!('geolocation' in navigator)) {
+                showToast('お使いのブラウザはGPS位置情報に対応していません。', 'error');
+                return;
+            }
+
+            state.isTracking = true;
+            state.highAccuracyMode = useHighAccuracy;
+            state.lastPoint = null;
+            state.gpsFixCount = 0;
+            resetAdaptiveFilter();
+            resetPeak();
+            requestWakeLock();
+
+            const btn = document.getElementById('toggleGpsBtn');
+            btn.classList.remove('bg-blue-600', 'hover:bg-blue-500');
+            btn.classList.add('bg-red-600', 'hover:bg-red-500');
+            document.getElementById('toggleGpsBtnText').textContent = 'GPS計測を停止する';
+            updateStatusBadge('gps');
+            showToast(useHighAccuracy ? '高精度GPSを捕捉中... 屋外で20km/h未満から加速してください。' : '標準精度モードで位置情報を継続取得しています...', 'info');
+
+            state.watchId = navigator.geolocation.watchPosition(
+                (pos) => {
+                    const { latitude, longitude, speed, altitude, accuracy } = pos.coords;
+                    const timestamp = pos.timestamp || Date.now();
+                    let speedMs = speed;
+                    let speedSource = 'GPS直接';
+
+                    if (speedMs === null || speedMs === undefined || isNaN(speedMs)) {
+                        speedSource = '座標算出';
+                        if (state.lastPoint) {
+                            const dt = (timestamp - state.lastPoint.timestamp) / 1000;
+                            if (dt > 0.25) {
+                                const dist = calcDistanceMeters(state.lastPoint.lat, state.lastPoint.lon, latitude, longitude);
+                                const minMoveThreshold = Math.min(3.5, Math.max(1.0, (accuracy || 10) * 0.2));
+                                speedMs = dist < minMoveThreshold ? 0 : (dist / dt);
+                                if (speedMs > 97) speedMs = 0;
+                            } else {
+                                return;
+                            }
+                        } else {
+                            speedMs = 0;
+                        }
+                    }
+
+                    state.lastPoint = { lat: latitude, lon: longitude, timestamp };
+                    updateGpsRawMonitor(latitude, longitude, altitude, speedSource, timestamp);
+                    const diagErr = document.getElementById('diagLastError');
+                    if (diagErr) {
+                        diagErr.innerHTML = `<span class="text-emerald-400 font-bold">計測受信中:</span> 精度 ±${Math.round(accuracy)}m / 速度ソース: ${speedSource}`;
+                    }
+                    processTelemetryPoint(speedMs, altitude, timestamp, accuracy);
+                },
+                (err) => {
+                    const msg = formatGpsErrorMessage(err);
+                    if (err.code === 3 && state.highAccuracyMode) {
+                        showToast('高精度GPSがタイムアウトしました。標準精度モードへ自動切替します...', 'warning');
+                        if (state.watchId !== null) navigator.geolocation.clearWatch(state.watchId);
+                        startGpsTracking(false);
+                        return;
+                    }
+                    if (err.code === 3) {
+                        showToast('測位を再試行しています...', 'warning');
+                        return;
+                    }
+                    showToast(msg, 'error');
+                    stopGpsTracking();
+                },
+                {
+                    enableHighAccuracy: useHighAccuracy,
+                    maximumAge: 0,
+                    timeout: 15000
+                }
+            );
+        }
+
+        function stopGpsTracking() {
+            if (state.watchId !== null) {
+                navigator.geolocation.clearWatch(state.watchId);
+                state.watchId = null;
+            }
+            releaseWakeLock();
+            state.isTracking = false;
+            const btn = document.getElementById('toggleGpsBtn');
+            btn.classList.remove('bg-red-600', 'hover:bg-red-500');
+            btn.classList.add('bg-blue-600', 'hover:bg-blue-500');
+            document.getElementById('toggleGpsBtnText').textContent = 'GPS実車計測を開始する';
+            document.getElementById('gpsLiveDot').className = 'w-2 h-2 rounded-full bg-slate-600';
+            updateStatusBadge('idle');
+        }
+
+        // ==========================================
+        // 室内テスト用：2速固定 20-70km/h 加速シミュレーション
+        // ==========================================
+        function toggleSimulation() {
+            if (state.isTracking) {
+                stopGpsTracking();
+            }
+            if (state.isSimulating) {
+                stopSimulation();
+            } else {
+                startSimulation();
+            }
+        }
+
+        function startSimulation() {
+            state.isSimulating = true;
+            resetAdaptiveFilter();
+            resetPeak();
+
+            const btn = document.getElementById('toggleSimBtn');
+            btn.classList.add('border-amber-500', 'text-amber-300');
+            document.getElementById('toggleSimBtnText').textContent = 'シミュレーション停止';
+            updateStatusBadge('sim');
+            showToast('2速固定・15km/hから75km/hまでの加速テストを実行中です...', 'warning');
+
+            let simTime = 0;
+            let simSpeedMs = 15 / 3.6;
+            let simAltitude = 30.0;
+
+            const totalMass = updateTotalMass();
+            const gearInertia = parseFloat(document.getElementById('gearInertiaSelect').value) || 1.07;
+            const targetCatalogHp = state.catalogHp || 150;
+            const targetWatts = targetCatalogHp * PHYSICS.WATTS_PER_PS * 0.88;
+
+            state.simInterval = setInterval(() => {
+                const dt = 0.2;
+                simTime += dt;
+
+                let targetAccel = 0;
+                if (simTime < 6.5 && simSpeedMs < (76 / 3.6)) {
+                    const idealAccel = Math.min(4.8, targetWatts / (totalMass * gearInertia * Math.max(5.5, simSpeedMs)));
+                    const gpsJitter = (Math.random() - 0.5) * 0.18;
+                    targetAccel = idealAccel + gpsJitter;
+                } else {
+                    targetAccel = -3.2;
+                }
+
+                simSpeedMs = Math.max(0, simSpeedMs + targetAccel * dt);
+                simAltitude += (simSpeedMs * dt) * 0.005;
+
+                processTelemetryPoint(simSpeedMs, simAltitude, Date.now(), 4);
+
+                if (simTime > 7.5 && simSpeedMs <= (15 / 3.6)) {
+                    stopSimulation();
+                    showToast(`テスト完了！ 20→70km/h タイム: ${state.sprint.elapsedSec.toFixed(2)}秒 / 最大 ${state.peakHp.toFixed(1)} PS`, 'info');
+                }
+            }, 200);
+        }
+
+        function stopSimulation() {
+            if (state.simInterval) {
+                clearInterval(state.simInterval);
+                state.simInterval = null;
+            }
+            state.isSimulating = false;
+            const btn = document.getElementById('toggleSimBtn');
+            btn.classList.remove('border-amber-500', 'text-amber-300');
+            document.getElementById('toggleSimBtnText').textContent = '2速固定 20-70km/h テスト';
+            updateStatusBadge('idle');
+        }
+
+        // ==========================================
+        // リアルタイムグラフ描画 (HTML5 Canvas)
+        // ==========================================
+        function initChart() {
+            state.chartData = [];
+            for (let i = 0; i < 60; i++) {
+                state.chartData.push({ hp: 0, speed: 0 });
+            }
+            drawChart();
+        }
+
+        function pushChartPoint(hp, speed) {
+            state.chartData.push({ hp, speed });
+            if (state.chartData.length > 60) {
+                state.chartData.shift();
+            }
+            drawChart();
+        }
+
+        function drawChart() {
+            const canvas = document.getElementById('dynoChart');
+            if (!canvas) return;
+            const rect = canvas.parentElement.getBoundingClientRect();
+            if (rect.width === 0 || rect.height === 0) return;
+
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+
+            const ctx = canvas.getContext('2d');
+            ctx.scale(dpr, dpr);
+
+            const w = rect.width;
+            const h = rect.height;
+            ctx.clearRect(0, 0, w, h);
+
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            for (let i = 1; i <= 3; i++) {
+                const y = (h / 4) * i;
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(w, y);
+                ctx.stroke();
+            }
+
+            if (state.chartData.length < 2) return;
+
+            const maxHpScale = Math.max(200, Math.ceil(state.peakHp / 50) * 50);
+            const maxSpeedScale = 100;
+
+            ctx.beginPath();
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 2;
+            state.chartData.forEach((pt, idx) => {
+                const x = (idx / (state.chartData.length - 1)) * w;
+                const y = h - Math.min(1, pt.speed / maxSpeedScale) * (h - 10) - 5;
+                if (idx === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.strokeStyle = '#60a5fa';
+            ctx.lineWidth = 2.5;
+            state.chartData.forEach((pt, idx) => {
+                const x = (idx / (state.chartData.length - 1)) * w;
+                const y = h - Math.min(1, pt.hp / maxHpScale) * (h - 10) - 5;
+                if (idx === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+
+            ctx.lineTo(w, h);
+            ctx.lineTo(0, h);
+            ctx.closePath();
+            const grad = ctx.createLinearGradient(0, 0, 0, h);
+            grad.addColorStop(0, 'rgba(59, 130, 246, 0.25)');
+            grad.addColorStop(1, 'rgba(59, 130, 246, 0.0)');
+            ctx.fillStyle = grad;
+            ctx.fill();
+        }
+
+        // ==========================================
+        // 計測セッション履歴の保存
+        // ==========================================
+        function saveCurrentRun(sprintTimeSec = null, avgHp = null) {
+            if (state.peakHp <= 0) {
+                showToast('保存できる馬力データがありません。計測またはシミュレーションを実行してください。', 'warning');
+                return;
+            }
+
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const totalMass = updateTotalMass();
+            const timeLabel = sprintTimeSec ? `20-70km/h: ${sprintTimeSec}秒` : `達成速度: ${Math.round(state.peakSpeedKmh)} km/h`;
+            const subLabel = avgHp ? `区間平均 ${avgHp} PS / 総重量 ${totalMass}kg` : `総重量 ${totalMass}kg / 最大 ${state.peakG.toFixed(2)}G`;
+
+            state.historyLogs.unshift({
+                time: timeStr,
+                peakHp: state.peakHp.toFixed(1),
+                timeLabel: timeLabel,
+                subLabel: subLabel
+            });
+
+            renderHistory();
+            if (!sprintTimeSec) {
+                showToast('現在のピーク記録を履歴に保存しました。', 'info');
+            }
+        }
+
+        function renderHistory() {
+            const container = document.getElementById('historyList');
+            if (state.historyLogs.length === 0) return;
+
+            container.innerHTML = state.historyLogs.map((item, idx) => `
+                <div class="bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs">
+                    <div class="flex items-center gap-3">
+                        <span class="font-mono-num text-slate-500">#${state.historyLogs.length - idx}</span>
+                        <div>
+                            <div class="font-bold text-amber-400 font-mono-num text-sm">${item.peakHp} PS</div>
+                            <div class="text-[11px] text-slate-400">${item.subLabel}</div>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-slate-200 font-semibold font-mono-num">${item.timeLabel}</div>
+                        <div class="text-[11px] text-slate-500">${item.time}</div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // ==========================================
+        // アプリ初期化
+        // ==========================================
+        window.addEventListener('load', () => {
+            runGpsDiagnostics();
+            initFuelGauge();
+            searchCarCatalog();
+            initChart();
+            updateTotalMass();
+        });
+
+        window.addEventListener('resize', () => {
+            drawChart();
+        });
+    </script>
+</body>
+</html>
